@@ -42,22 +42,6 @@ def get_profile(ig_account_id: str) -> dict[str, Any] | None:
         }
 
 
-def get_follower_count_at_date(ig_account_id: str, target_date: datetime) -> int:
-    with get_connection() as conn:
-        row = conn.execute(
-            """
-            SELECT value
-            FROM account_insights
-            WHERE ig_account_id = %s
-              AND metric_name = 'follower_count'
-              AND metric_date <= %s
-            ORDER BY metric_date DESC
-            LIMIT 1
-            """,
-            (ig_account_id, target_date.date()),
-        ).fetchone()
-
-        return int(row["value"]) if row else 0
 
 
 def get_followers_insights(

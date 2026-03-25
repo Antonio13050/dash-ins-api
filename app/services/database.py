@@ -1,4 +1,4 @@
-from datetime import datetime, date
+from datetime import datetime, date, timedelta
 from typing import Any, Optional
 
 import psycopg
@@ -85,6 +85,47 @@ def get_followers_insights(
         "netGrowth": net_growth,
         "totalFollowers": total_followers,
         "impactPercent": impact_percent,
+    }
+
+
+def get_reach_insights(
+    ig_account_id: str,
+    start_date: date,
+    end_date: date,
+) -> dict[str, Any]:
+    # 1. Current period reach
+    query = """
+        SELECT SUM(value) as total_reach
+        FROM account_insights
+        WHERE ig_account_id = %s
+          AND metric_name = 'reach'
+          AND metric_date >= %s
+          AND metric_date <= %s
+    """
+    with get_connection() as conn:
+        row = conn.execute(query, (ig_account_id, start_date, end_date)).fetchone()
+    
+    total_reach = int(row["total_reach"] or 0) if row else 0
+
+    # 2. Previous period reach (same duration)
+    delta = (end_date - start_date).days + 1
+    prev_start = start_date - timedelta(days=delta)
+    prev_end = start_date - timedelta(days=1)
+
+    with get_connection() as conn:
+        row_prev = conn.execute(query, (ig_account_id, prev_start, prev_end)).fetchone()
+    
+    prev_reach = int(row_prev["total_reach"] or 0) if row_prev else 0
+
+    # 3. Calculation
+    reach_change = 0.0
+    if prev_reach > 0:
+        reach_change = round(((total_reach - prev_reach) / prev_reach) * 100, 1)
+
+    return {
+        "totalReach": total_reach,
+        "previousReach": prev_reach,
+        "reachChange": reach_change,
     }
 
 

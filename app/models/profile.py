@@ -9,6 +9,12 @@ class FollowersInsight(BaseModel):
     impactPercent: float = 0.0
 
 
+class ReachInsight(BaseModel):
+    totalReach: int = 0
+    previousReach: int = 0
+    reachChange: float = 0.0
+
+
 class ProfileInfo(BaseModel):
     id: str
     name: str

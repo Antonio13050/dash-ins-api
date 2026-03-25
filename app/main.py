@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
-from app.routers import profile, followers
+from app.routers import profile, followers, reach
 
 app = FastAPI(title="InstaMetrics API", version="1.0.0")
 
@@ -15,6 +15,7 @@ app.add_middleware(
 
 app.include_router(profile.router)
 app.include_router(followers.router)
+app.include_router(reach.router)
 
 
 @app.get("/health")

@@ -11,20 +11,6 @@ def get_connection() -> psycopg.Connection:
     return psycopg.connect(settings.database_url, row_factory=dict_row)
 
 
-def get_latest_extraction_id(ig_account_id: str) -> int | None:
-    with get_connection() as conn:
-        row = conn.execute(
-            """
-            SELECT id FROM extractions
-            WHERE ig_account_id = %s
-            ORDER BY extracted_at DESC
-            LIMIT 1
-            """,
-            (ig_account_id,),
-        ).fetchone()
-        return row["id"] if row else None
-
-
 def get_profile(ig_account_id: str) -> dict[str, Any] | None:
     with get_connection() as conn:
         row = conn.execute(
@@ -57,22 +43,18 @@ def get_profile(ig_account_id: str) -> dict[str, Any] | None:
 
 
 def get_follower_count_at_date(ig_account_id: str, target_date: datetime) -> int:
-    extraction_id = get_latest_extraction_id(ig_account_id)
-    if not extraction_id:
-        return 0
-
     with get_connection() as conn:
         row = conn.execute(
             """
             SELECT value
             FROM account_insights
-            WHERE extraction_id = %s
+            WHERE ig_account_id = %s
               AND metric_name = 'follower_count'
               AND metric_date <= %s
             ORDER BY metric_date DESC
             LIMIT 1
             """,
-            (extraction_id, target_date.date()),
+            (ig_account_id, target_date.date()),
         ).fetchone()
 
         return int(row["value"]) if row else 0
@@ -83,24 +65,14 @@ def get_followers_insights(
     start_date: Optional[date] = None,
     end_date: Optional[date] = None,
 ) -> dict[str, Any]:
-    extraction_id = get_latest_extraction_id(ig_account_id)
-    if not extraction_id:
-        return {
-            "follows": 0,
-            "unfollows": 0,
-            "netGrowth": 0,
-            "totalFollowers": 0,
-            "impactPercent": 0.0,
-        }
-
     query = """
         SELECT 
             SUM(CASE WHEN metric_name = 'follows' THEN value ELSE 0 END) as follows,
             SUM(CASE WHEN metric_name = 'unfollows' THEN value ELSE 0 END) as unfollows
         FROM account_insights
-        WHERE extraction_id = %s
+        WHERE ig_account_id = %s
     """
-    params: list[Any] = [extraction_id]
+    params: list[Any] = [ig_account_id]
 
     if start_date:
         query += " AND metric_date >= %s"

@@ -22,6 +22,20 @@ class EngagementInsight(BaseModel):
     engagementRate: float = 0.0
 
 
+class StoriesInsight(BaseModel):
+    totalViews: int = 0
+    previousViews: int = 0
+    viewsChange: float = 0.0
+    avgViewsPerStory: float = 0.0
+    totalStories: int = 0
+    replies: int = 0
+    shares: int = 0
+    tapsLink: int = 0
+    tapsForward: int = 0
+    tapsBack: int = 0
+    exited: int = 0
+
+
 class ProfileInfo(BaseModel):
     id: str
     name: str

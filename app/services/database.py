@@ -1,4 +1,4 @@
-from datetime import datetime, date, timedelta
+from datetime import datetime, date, timedelta, timezone
 from typing import Any, Optional
 
 import psycopg
@@ -174,6 +174,87 @@ def get_engagement_insights(
         "previousInteractions": prev_interactions,
         "interactionsChange": interactions_change,
         "engagementRate": engagement_rate,
+    }
+
+
+def get_stories_insights(
+    ig_account_id: str,
+    start_date: date,
+    end_date: date,
+) -> dict[str, Any]:
+    # 1. Current period metrics
+    query = """
+        SELECT 
+            SUM(si.impressions) as total_views,
+            COUNT(s.id) as total_stories,
+            SUM(si.replies) as replies,
+            SUM(si.shares) as shares,
+            SUM(si.taps_link) as taps_link,
+            SUM(COALESCE((si.navigation_json::json->>'taps_forward')::int, 0)) as taps_forward,
+            SUM(COALESCE((si.navigation_json::json->>'taps_back')::int, 0)) as taps_back,
+            SUM(COALESCE((si.navigation_json::json->>'exited')::int, 0)) as exited
+        FROM stories s
+        JOIN story_insights si ON s.id = si.story_id
+        JOIN extractions e ON e.id = s.extraction_id
+        WHERE e.ig_account_id = %s
+          AND s.published_at >= %s
+          AND s.published_at <= %s
+    """
+    # Need to convert date to datetime for published_at comparison
+    dt_start = datetime.combine(start_date, datetime.min.time()).replace(tzinfo=timezone.utc)
+    dt_end = datetime.combine(end_date, datetime.max.time()).replace(tzinfo=timezone.utc)
+
+    with get_connection() as conn:
+        row = conn.execute(query, (ig_account_id, dt_start, dt_end)).fetchone()
+    
+    total_views = int(row["total_views"] or 0) if row else 0
+    total_stories = int(row["total_stories"] or 0) if row else 0
+
+    # 2. Previous period views (for comparison)
+    delta = (end_date - start_date).days + 1
+    prev_start_date = start_date - timedelta(days=delta)
+    prev_end_date = start_date - timedelta(days=1)
+    
+    dt_prev_start = datetime.combine(prev_start_date, datetime.min.time()).replace(tzinfo=timezone.utc)
+    dt_prev_end = datetime.combine(prev_end_date, datetime.max.time()).replace(tzinfo=timezone.utc)
+
+    # Use a simpler query for previous period views comparison
+    query_prev = """
+        SELECT SUM(si.impressions) as total_views
+        FROM stories s
+        JOIN story_insights si ON s.id = si.story_id
+        JOIN extractions e ON e.id = s.extraction_id
+        WHERE e.ig_account_id = %s
+          AND s.published_at >= %s
+          AND s.published_at <= %s
+    """
+
+    with get_connection() as conn:
+        row_prev = conn.execute(query_prev, (ig_account_id, dt_prev_start, dt_prev_end)).fetchone()
+    
+    prev_views = int(row_prev["total_views"] or 0) if row_prev else 0
+
+    # 3. Calculations
+    views_change = 0.0
+    if prev_views > 0:
+        views_change = round(((total_views - prev_views) / prev_views) * 100, 1)
+
+    avg_views = 0.0
+    if total_stories > 0:
+        avg_views = round(total_views / total_stories, 1)
+
+    return {
+        "totalViews": total_views,
+        "previousViews": prev_views,
+        "viewsChange": views_change,
+        "avgViewsPerStory": avg_views,
+        "totalStories": total_stories,
+        "replies": int(row["replies"] or 0) if row else 0,
+        "shares": int(row["shares"] or 0) if row else 0,
+        "tapsLink": int(row["taps_link"] or 0) if row else 0,
+        "tapsForward": int(row["taps_forward"] or 0) if row else 0,
+        "tapsBack": int(row["taps_back"] or 0) if row else 0,
+        "exited": int(row["exited"] or 0) if row else 0,
     }
 
 

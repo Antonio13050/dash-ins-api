@@ -15,6 +15,13 @@ class ReachInsight(BaseModel):
     reachChange: float = 0.0
 
 
+class EngagementInsight(BaseModel):
+    totalInteractions: int = 0
+    previousInteractions: int = 0
+    interactionsChange: float = 0.0
+    engagementRate: float = 0.0
+
+
 class ProfileInfo(BaseModel):
     id: str
     name: str

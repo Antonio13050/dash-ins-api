@@ -129,6 +129,54 @@ def get_reach_insights(
     }
 
 
+def get_engagement_insights(
+    ig_account_id: str,
+    start_date: date,
+    end_date: date,
+) -> dict[str, Any]:
+    # 1. Current period metrics
+    query = """
+        SELECT 
+            SUM(CASE WHEN metric_name = 'total_interactions' THEN value ELSE 0 END) as total_interactions,
+            SUM(CASE WHEN metric_name = 'reach' THEN value ELSE 0 END) as total_reach
+        FROM account_insights
+        WHERE ig_account_id = %s
+          AND metric_date >= %s
+          AND metric_date <= %s
+    """
+    with get_connection() as conn:
+        row = conn.execute(query, (ig_account_id, start_date, end_date)).fetchone()
+    
+    total_interactions = int(row["total_interactions"] or 0) if row else 0
+    total_reach = int(row["total_reach"] or 0) if row else 0
+
+    # 2. Previous period interactions (for comparison)
+    delta = (end_date - start_date).days + 1
+    prev_start = start_date - timedelta(days=delta)
+    prev_end = start_date - timedelta(days=1)
+
+    with get_connection() as conn:
+        row_prev = conn.execute(query, (ig_account_id, prev_start, prev_end)).fetchone()
+    
+    prev_interactions = int(row_prev["total_interactions"] or 0) if row_prev else 0
+
+    # 3. Calculations
+    interactions_change = 0.0
+    if prev_interactions > 0:
+        interactions_change = round(((total_interactions - prev_interactions) / prev_interactions) * 100, 1)
+
+    engagement_rate = 0.0
+    if total_reach > 0:
+        engagement_rate = round((total_interactions / total_reach) * 100, 2)
+
+    return {
+        "totalInteractions": total_interactions,
+        "previousInteractions": prev_interactions,
+        "interactionsChange": interactions_change,
+        "engagementRate": engagement_rate,
+    }
+
+
 def get_account_id() -> str | None:
     with get_connection() as conn:
         row = conn.execute(

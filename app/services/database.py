@@ -134,8 +134,8 @@ def get_engagement_insights(
     start_date: date,
     end_date: date,
 ) -> dict[str, Any]:
-    # 1. Current period metrics
-    query = """
+    # 1. Official Account-level total interactions (from account_insights)
+    query_account = """
         SELECT 
             SUM(CASE WHEN metric_name = 'total_interactions' THEN value ELSE 0 END) as total_interactions,
             SUM(CASE WHEN metric_name = 'reach' THEN value ELSE 0 END) as total_reach
@@ -144,23 +144,42 @@ def get_engagement_insights(
           AND metric_date >= %s
           AND metric_date <= %s
     """
-    with get_connection() as conn:
-        row = conn.execute(query, (ig_account_id, start_date, end_date)).fetchone()
+    # 2. Breakdown from Media (Likes, Comments, Saves)
+    # Note: Using published_at as a proxy for the content of the period
+    query_breakdown = """
+        SELECT 
+            SUM(m.like_count) as likes,
+            SUM(m.comments_count) as comments,
+            SUM(COALESCE(mi.saved, 0)) as saves
+        FROM media m
+        LEFT JOIN media_insights mi ON m.id = mi.media_id
+        JOIN extractions e ON e.id = m.extraction_id
+        WHERE e.ig_account_id = %s
+          AND m.published_at >= %s
+          AND m.published_at <= %s
+    """
     
-    total_interactions = int(row["total_interactions"] or 0) if row else 0
-    total_reach = int(row["total_reach"] or 0) if row else 0
+    dt_start = datetime.combine(start_date, datetime.min.time()).replace(tzinfo=timezone.utc)
+    dt_end = datetime.combine(end_date, datetime.max.time()).replace(tzinfo=timezone.utc)
 
-    # 2. Previous period interactions (for comparison)
+    with get_connection() as conn:
+        row_acc = conn.execute(query_account, (ig_account_id, start_date, end_date)).fetchone()
+        row_brk = conn.execute(query_breakdown, (ig_account_id, dt_start, dt_end)).fetchone()
+    
+    total_interactions = int(row_acc["total_interactions"] or 0) if row_acc else 0
+    total_reach = int(row_acc["total_reach"] or 0) if row_acc else 0
+
+    # 3. Previous period interactions (for comparison)
     delta = (end_date - start_date).days + 1
     prev_start = start_date - timedelta(days=delta)
     prev_end = start_date - timedelta(days=1)
 
     with get_connection() as conn:
-        row_prev = conn.execute(query, (ig_account_id, prev_start, prev_end)).fetchone()
+        row_prev = conn.execute(query_account, (ig_account_id, prev_start, prev_end)).fetchone()
     
     prev_interactions = int(row_prev["total_interactions"] or 0) if row_prev else 0
 
-    # 3. Calculations
+    # 4. Calculations
     interactions_change = 0.0
     if prev_interactions > 0:
         interactions_change = round(((total_interactions - prev_interactions) / prev_interactions) * 100, 1)
@@ -174,6 +193,9 @@ def get_engagement_insights(
         "previousInteractions": prev_interactions,
         "interactionsChange": interactions_change,
         "engagementRate": engagement_rate,
+        "likes": int(row_brk["likes"] or 0) if row_brk else 0,
+        "comments": int(row_brk["comments"] or 0) if row_brk else 0,
+        "saves": int(row_brk["saves"] or 0) if row_brk else 0,
     }
 
 

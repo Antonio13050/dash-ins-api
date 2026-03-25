@@ -20,6 +20,9 @@ class EngagementInsight(BaseModel):
     previousInteractions: int = 0
     interactionsChange: float = 0.0
     engagementRate: float = 0.0
+    likes: int = 0
+    comments: int = 0
+    saves: int = 0
 
 
 class StoriesInsight(BaseModel):

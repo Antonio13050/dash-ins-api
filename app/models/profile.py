@@ -52,6 +52,30 @@ class ReelsInsight(BaseModel):
     saves: int = 0
 
 
+class PostsInsight(BaseModel):
+    totalImpressions: int = 0
+    previousImpressions: int = 0
+    impressionsChange: float = 0.0
+    likes: int = 0
+    comments: int = 0
+    shares: int = 0
+    saves: int = 0
+    profileVisits: int = 0
+    reposts: int = 0
+
+
+class PostsInsight(BaseModel):
+    totalImpressions: int = 0
+    previousImpressions: int = 0
+    impressionsChange: float = 0.0
+    likes: int = 0
+    comments: int = 0
+    shares: int = 0
+    saves: int = 0
+    profileVisits: int = 0
+    reposts: int = 0
+
+
 class ProfileInfo(BaseModel):
     id: str
     name: str

@@ -377,6 +377,75 @@ def get_reels_insights(
     }
 
 
+def get_posts_insights(
+    ig_account_id: str,
+    start_date: date,
+    end_date: date,
+) -> dict[str, Any]:
+    # FEED posts
+    query = """
+        SELECT 
+            SUM(mi.reach) as reach,
+            SUM(m.like_count) as likes,
+            SUM(m.comments_count) as comments,
+            SUM(COALESCE(mi.shares, 0)) as shares,
+            SUM(COALESCE(mi.saved, 0)) as saves
+        FROM media m
+        LEFT JOIN media_insights mi ON m.id = mi.media_id
+        JOIN extractions e ON e.id = m.extraction_id
+        WHERE e.ig_account_id = %s
+          AND m.media_product_type = 'FEED'
+          AND m.published_at >= %s
+          AND m.published_at <= %s
+    """
+    dt_start = datetime.combine(start_date, datetime.min.time()).replace(tzinfo=timezone.utc)
+    dt_end = datetime.combine(end_date, datetime.max.time()).replace(tzinfo=timezone.utc)
+
+    with get_connection() as conn:
+        row = conn.execute(query, (ig_account_id, dt_start, dt_end)).fetchone()
+    
+    total_impressions = int(row["reach"] or 0) if row else 0
+
+    # Previous period comparison
+    delta = (end_date - start_date).days + 1
+    prev_start_date = start_date - timedelta(days=delta)
+    prev_end_date = start_date - timedelta(days=1)
+    
+    dt_prev_start = datetime.combine(prev_start_date, datetime.min.time()).replace(tzinfo=timezone.utc)
+    dt_prev_end = datetime.combine(prev_end_date, datetime.max.time()).replace(tzinfo=timezone.utc)
+
+    query_prev = """
+        SELECT SUM(mi.reach) as reach
+        FROM media m
+        LEFT JOIN media_insights mi ON m.id = mi.media_id
+        JOIN extractions e ON e.id = m.extraction_id
+        WHERE e.ig_account_id = %s
+          AND m.media_product_type = 'FEED'
+          AND m.published_at >= %s
+          AND m.published_at <= %s
+    """
+    with get_connection() as conn:
+        row_prev = conn.execute(query_prev, (ig_account_id, dt_prev_start, dt_prev_end)).fetchone()
+    
+    prev_impressions = int(row_prev["reach"] or 0) if row_prev else 0
+
+    impressions_change = 0.0
+    if prev_impressions > 0:
+        impressions_change = round(((total_impressions - prev_impressions) / prev_impressions) * 100, 1)
+
+    return {
+        "totalImpressions": total_impressions,
+        "previousImpressions": prev_impressions,
+        "impressionsChange": impressions_change,
+        "likes": int(row["likes"] or 0) if row else 0,
+        "comments": int(row["comments"] or 0) if row else 0,
+        "shares": int(row["shares"] or 0) if row else 0,
+        "saves": int(row["saves"] or 0) if row else 0,
+        "profileVisits": 0,
+        "reposts": 0
+    }
+
+
 def get_account_id() -> str | None:
     with get_connection() as conn:
         row = conn.execute(

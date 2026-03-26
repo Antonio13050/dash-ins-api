@@ -165,9 +165,12 @@ def get_engagement_insights(
     with get_connection() as conn:
         row_acc = conn.execute(query_account, (ig_account_id, start_date, end_date)).fetchone()
         row_brk = conn.execute(query_breakdown, (ig_account_id, dt_start, dt_end)).fetchone()
+        
+        # Get current followers for the denominator
+        row_profile = conn.execute("SELECT followers_count FROM profiles WHERE ig_id = %s", (ig_account_id,)).fetchone()
     
     total_interactions = int(row_acc["total_interactions"] or 0) if row_acc else 0
-    total_reach = int(row_acc["total_reach"] or 0) if row_acc else 0
+    total_followers = int(row_profile["followers_count"] or 0) if row_profile else 1
 
     # 3. Previous period interactions (for comparison)
     delta = (end_date - start_date).days + 1
@@ -184,9 +187,10 @@ def get_engagement_insights(
     if prev_interactions > 0:
         interactions_change = round(((total_interactions - prev_interactions) / prev_interactions) * 100, 1)
 
+    # Engagement Rate over Followers (Industry Standard for Account-level)
     engagement_rate = 0.0
-    if total_reach > 0:
-        engagement_rate = round((total_interactions / total_reach) * 100, 2)
+    if total_followers > 0:
+        engagement_rate = round((total_interactions / total_followers) * 100, 2)
 
     return {
         "totalInteractions": total_interactions,

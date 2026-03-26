@@ -134,23 +134,12 @@ def get_engagement_insights(
     start_date: date,
     end_date: date,
 ) -> dict[str, Any]:
-    # 1. Official Account-level total interactions (from account_insights)
-    query_account = """
-        SELECT 
-            SUM(CASE WHEN metric_name = 'total_interactions' THEN value ELSE 0 END) as total_interactions,
-            SUM(CASE WHEN metric_name = 'reach' THEN value ELSE 0 END) as total_reach
-        FROM account_insights
-        WHERE ig_account_id = %s
-          AND metric_date >= %s
-          AND metric_date <= %s
-    """
-    # 2. Breakdown from Media (Likes, Comments, Saves)
-    # Note: Using published_at as a proxy for the content of the period
-    query_breakdown = """
+    query_media = """
         SELECT 
             SUM(m.like_count) as likes,
             SUM(m.comments_count) as comments,
-            SUM(COALESCE(mi.saved, 0)) as saves
+            SUM(COALESCE(mi.saved, 0)) as saves,
+            SUM(COALESCE(mi.shares, 0)) as shares
         FROM media m
         LEFT JOIN media_insights mi ON m.id = mi.media_id
         JOIN extractions e ON e.id = m.extraction_id
@@ -159,47 +148,67 @@ def get_engagement_insights(
           AND m.published_at <= %s
     """
     
+    query_stories = """
+        SELECT 
+            SUM(COALESCE(si.replies, 0)) as replies,
+            SUM(COALESCE(si.shares, 0)) as shares
+        FROM stories s
+        LEFT JOIN story_insights si ON s.id = si.story_id
+        JOIN extractions e ON e.id = s.extraction_id
+        WHERE e.ig_account_id = %s
+          AND s.published_at >= %s
+          AND s.published_at <= %s
+    """
+    
+    def _get_period_interactions(conn, dt_start_arg, dt_end_arg):
+        rm = conn.execute(query_media, (ig_account_id, dt_start_arg, dt_end_arg)).fetchone()
+        rs = conn.execute(query_stories, (ig_account_id, dt_start_arg, dt_end_arg)).fetchone()
+        
+        likes = int(rm["likes"] or 0) if rm else 0
+        comments = int(rm["comments"] or 0) if rm else 0
+        saves = int(rm["saves"] or 0) if rm else 0
+        media_shares = int(rm["shares"] or 0) if rm else 0
+        
+        replies = int(rs["replies"] or 0) if rs else 0
+        story_shares = int(rs["shares"] or 0) if rs else 0
+        
+        total_shares = media_shares + story_shares
+        
+        total = likes + comments + saves + total_shares + replies
+        return total, likes, comments, saves, total_shares, replies
+
     dt_start = datetime.combine(start_date, datetime.min.time()).replace(tzinfo=timezone.utc)
     dt_end = datetime.combine(end_date, datetime.max.time()).replace(tzinfo=timezone.utc)
 
+    delta = (end_date - start_date).days + 1
+    dt_prev_start = dt_start - timedelta(days=delta)
+    dt_prev_end = dt_end - timedelta(days=delta)
+
     with get_connection() as conn:
-        row_acc = conn.execute(query_account, (ig_account_id, start_date, end_date)).fetchone()
-        row_brk = conn.execute(query_breakdown, (ig_account_id, dt_start, dt_end)).fetchone()
-        
-        # Get current followers for the denominator
+        curr_total, likes, comments, saves, shares, replies = _get_period_interactions(conn, dt_start, dt_end)
+        prev_total, _, _, _, _, _ = _get_period_interactions(conn, dt_prev_start, dt_prev_end)
         row_profile = conn.execute("SELECT followers_count FROM profiles WHERE ig_id = %s", (ig_account_id,)).fetchone()
     
-    total_interactions = int(row_acc["total_interactions"] or 0) if row_acc else 0
     total_followers = int(row_profile["followers_count"] or 0) if row_profile else 1
 
-    # 3. Previous period interactions (for comparison)
-    delta = (end_date - start_date).days + 1
-    prev_start = start_date - timedelta(days=delta)
-    prev_end = start_date - timedelta(days=1)
-
-    with get_connection() as conn:
-        row_prev = conn.execute(query_account, (ig_account_id, prev_start, prev_end)).fetchone()
-    
-    prev_interactions = int(row_prev["total_interactions"] or 0) if row_prev else 0
-
-    # 4. Calculations
     interactions_change = 0.0
-    if prev_interactions > 0:
-        interactions_change = round(((total_interactions - prev_interactions) / prev_interactions) * 100, 1)
+    if prev_total > 0:
+        interactions_change = round(((curr_total - prev_total) / prev_total) * 100, 1)
 
-    # Engagement Rate over Followers (Industry Standard for Account-level)
     engagement_rate = 0.0
     if total_followers > 0:
-        engagement_rate = round((total_interactions / total_followers) * 100, 2)
+        engagement_rate = round((curr_total / total_followers) * 100, 2)
 
     return {
-        "totalInteractions": total_interactions,
-        "previousInteractions": prev_interactions,
+        "totalInteractions": curr_total,
+        "previousInteractions": prev_total,
         "interactionsChange": interactions_change,
         "engagementRate": engagement_rate,
-        "likes": int(row_brk["likes"] or 0) if row_brk else 0,
-        "comments": int(row_brk["comments"] or 0) if row_brk else 0,
-        "saves": int(row_brk["saves"] or 0) if row_brk else 0,
+        "likes": likes,
+        "comments": comments,
+        "saves": saves,
+        "shares": shares,
+        "replies": replies,
     }
 
 

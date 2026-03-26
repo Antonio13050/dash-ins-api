@@ -211,7 +211,7 @@ def get_stories_insights(
     # 1. Current period metrics
     query = """
         SELECT 
-            SUM(si.impressions) as total_views,
+            SUM(si.reach) as total_views,
             COUNT(s.id) as total_stories,
             SUM(si.replies) as replies,
             SUM(si.shares) as shares,
@@ -246,7 +246,7 @@ def get_stories_insights(
 
     # Use a simpler query for previous period views comparison
     query_prev = """
-        SELECT SUM(si.impressions) as total_views
+        SELECT SUM(si.reach) as total_views
         FROM stories s
         JOIN story_insights si ON s.id = si.story_id
         JOIN extractions e ON e.id = s.extraction_id

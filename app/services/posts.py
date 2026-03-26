@@ -18,6 +18,7 @@ def get_posts_data(
             "shares": 0,
             "saves": 0,
             "profileVisits": 0,
-            "reposts": 0
+            "reposts": 0,
+            "totalPosts": 0
         }
     return database.get_posts_insights(ig_id, start_date, end_date)

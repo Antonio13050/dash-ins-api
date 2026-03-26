@@ -389,7 +389,8 @@ def get_posts_insights(
             SUM(m.like_count) as likes,
             SUM(m.comments_count) as comments,
             SUM(COALESCE(mi.shares, 0)) as shares,
-            SUM(COALESCE(mi.saved, 0)) as saves
+            SUM(COALESCE(mi.saved, 0)) as saves,
+            COUNT(m.id) as total_posts
         FROM media m
         LEFT JOIN media_insights mi ON m.id = mi.media_id
         JOIN extractions e ON e.id = m.extraction_id
@@ -405,6 +406,7 @@ def get_posts_insights(
         row = conn.execute(query, (ig_account_id, dt_start, dt_end)).fetchone()
     
     total_impressions = int(row["reach"] or 0) if row else 0
+    total_posts = int(row["total_posts"] or 0) if row else 0
 
     # Previous period comparison
     delta = (end_date - start_date).days + 1
@@ -442,7 +444,8 @@ def get_posts_insights(
         "shares": int(row["shares"] or 0) if row else 0,
         "saves": int(row["saves"] or 0) if row else 0,
         "profileVisits": 0,
-        "reposts": 0
+        "reposts": 0,
+        "totalPosts": total_posts
     }
 
 

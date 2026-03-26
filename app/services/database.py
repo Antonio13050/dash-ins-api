@@ -284,6 +284,90 @@ def get_stories_insights(
     }
 
 
+def get_reels_insights(
+    ig_account_id: str,
+    start_date: date,
+    end_date: date,
+) -> dict[str, Any]:
+    # 1. Current period metrics
+    query = """
+        SELECT 
+            SUM(mi.plays) as total_plays,
+            AVG(mi.ig_reels_avg_watch_time) as avg_watch_time_ms,
+            AVG(m.duration) as avg_duration,
+            COUNT(m.id) as total_reels,
+            SUM(m.like_count) as likes,
+            SUM(m.comments_count) as comments,
+            SUM(mi.shares) as shares,
+            SUM(mi.saved) as saves
+        FROM media m
+        JOIN media_insights mi ON m.id = mi.media_id
+        JOIN extractions e ON e.id = m.extraction_id
+        WHERE e.ig_account_id = %s
+          AND m.media_product_type = 'REELS'
+          AND m.published_at >= %s
+          AND m.published_at <= %s
+    """
+    dt_start = datetime.combine(start_date, datetime.min.time()).replace(tzinfo=timezone.utc)
+    dt_end = datetime.combine(end_date, datetime.max.time()).replace(tzinfo=timezone.utc)
+
+    with get_connection() as conn:
+        row = conn.execute(query, (ig_account_id, dt_start, dt_end)).fetchone()
+    
+    total_plays = int(row["total_plays"] or 0) if row else 0
+    avg_watch_time_ms = float(row["avg_watch_time_ms"] or 0) if row else 0
+    avg_duration = float(row["avg_duration"] or 0) if row else 0
+    
+    # 2. Previous period plays (for comparison)
+    delta = (end_date - start_date).days + 1
+    prev_start_date = start_date - timedelta(days=delta)
+    prev_end_date = start_date - timedelta(days=1)
+    
+    dt_prev_start = datetime.combine(prev_start_date, datetime.min.time()).replace(tzinfo=timezone.utc)
+    dt_prev_end = datetime.combine(prev_end_date, datetime.max.time()).replace(tzinfo=timezone.utc)
+
+    query_prev = """
+        SELECT SUM(mi.plays) as total_plays
+        FROM media m
+        JOIN media_insights mi ON m.id = mi.media_id
+        JOIN extractions e ON e.id = m.extraction_id
+        WHERE e.ig_account_id = %s
+          AND m.media_product_type = 'REELS'
+          AND m.published_at >= %s
+          AND m.published_at <= %s
+    """
+    with get_connection() as conn:
+        row_prev = conn.execute(query_prev, (ig_account_id, dt_prev_start, dt_prev_end)).fetchone()
+    
+    prev_plays = int(row_prev["total_plays"] or 0) if row_prev else 0
+
+    # 3. Calculations
+    plays_change = 0.0
+    if prev_plays > 0:
+        plays_change = round(((total_plays - prev_plays) / prev_plays) * 100, 1)
+
+    # avg_watch_time in seconds
+    avg_watch_time = round(avg_watch_time_ms / 1000, 1) if avg_watch_time_ms > 0 else 0.0
+    
+    # retention_rate = (avg_watch_time / avg_duration) * 100
+    retention_rate = 0.0
+    if avg_duration > 0:
+        retention_rate = round((avg_watch_time / avg_duration) * 100, 1)
+
+    return {
+        "totalPlays": total_plays,
+        "previousPlays": prev_plays,
+        "playsChange": plays_change,
+        "avgWatchTime": avg_watch_time,
+        "retentionRate": min(retention_rate, 100.0),
+        "totalReels": int(row["total_reels"] or 0) if row else 0,
+        "likes": int(row["likes"] or 0) if row else 0,
+        "comments": int(row["comments"] or 0) if row else 0,
+        "shares": int(row["shares"] or 0) if row else 0,
+        "saves": int(row["saves"] or 0) if row else 0,
+    }
+
+
 def get_account_id() -> str | None:
     with get_connection() as conn:
         row = conn.execute(

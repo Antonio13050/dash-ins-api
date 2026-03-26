@@ -39,6 +39,19 @@ class StoriesInsight(BaseModel):
     exited: int = 0
 
 
+class ReelsInsight(BaseModel):
+    totalPlays: int = 0
+    previousPlays: int = 0
+    playsChange: float = 0.0
+    avgWatchTime: float = 0.0
+    retentionRate: float = 0.0
+    totalReels: int = 0
+    likes: int = 0
+    comments: int = 0
+    shares: int = 0
+    saves: int = 0
+
+
 class ProfileInfo(BaseModel):
     id: str
     name: str

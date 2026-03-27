@@ -71,3 +71,15 @@ class ProfileInfo(BaseModel):
     name: str
     handle: str
     avatar: str
+
+
+class BestContentItem(BaseModel):
+    theme: str = "N/A"
+    interactions: int = 0
+    percentageOfPeriod: float = 0.0
+
+
+class BestContentResponse(BaseModel):
+    bestStory: BestContentItem = BestContentItem()
+    bestReel: BestContentItem = BestContentItem()
+    bestPost: BestContentItem = BestContentItem()

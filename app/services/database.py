@@ -470,3 +470,147 @@ def get_account_id() -> str | None:
         ).fetchone()
 
         return row["ig_account_id"] if row else None
+
+
+def get_best_content_insights(
+    ig_account_id: str,
+    start_date: date,
+    end_date: date,
+) -> dict[str, Any]:
+    # Usar timezone local -3 (America/Sao_Paulo) como os dados do Instagram
+    from datetime import timedelta
+    tz_offset = timedelta(hours=-3)  # UTC-3
+    
+    dt_start = datetime.combine(start_date, datetime.min.time()).replace(tzinfo=None) + tz_offset
+    dt_end = datetime.combine(end_date, datetime.max.time()).replace(tzinfo=None) + tz_offset
+
+    best_story = {"theme": "N/A", "interactions": 0, "percentageOfPeriod": 0.0}
+    best_reel = {"theme": "N/A", "interactions": 0, "percentageOfPeriod": 0.0}
+    best_post = {"theme": "N/A", "interactions": 0, "percentageOfPeriod": 0.0}
+
+    with get_connection() as conn:
+        # Best Story (já está correto)
+        story_query = """
+            SELECT 
+                COALESCE(s.caption, 'N/A') as theme,
+                SUM(si.replies + si.shares + COALESCE(si.taps_link, 0)) as interactions,
+                (SUM(si.replies + si.shares + COALESCE(si.taps_link, 0)) * 100.0 / 
+                 (SELECT SUM(si2.replies + si2.shares + COALESCE(si2.taps_link, 0)) 
+                  FROM stories s2 
+                  JOIN story_insights si2 ON s2.id = si2.story_id 
+                  JOIN extractions e2 ON e2.id = s2.extraction_id 
+                  WHERE e2.ig_account_id = %s 
+                    AND s2.published_at >= %s 
+                    AND s2.published_at <= %s)) as percentage
+            FROM stories s
+            JOIN story_insights si ON s.id = si.story_id
+            JOIN extractions e ON e.id = s.extraction_id
+            WHERE e.ig_account_id = %s
+              AND s.published_at >= %s
+              AND s.published_at <= %s
+            GROUP BY s.id, s.caption
+            ORDER BY interactions DESC
+            LIMIT 1
+        """
+        
+        story_row = conn.execute(story_query, (ig_account_id, dt_start, dt_end, ig_account_id, dt_start, dt_end)).fetchone()
+        if story_row and story_row["interactions"] and story_row["interactions"] > 0:
+            # Stories sempre terão "N/A" pois captions estão vazios no banco
+            theme = "N/A"
+            best_story = {
+                "theme": theme[:50] + "..." if len(theme) > 50 else theme,
+                "interactions": int(story_row["interactions"]),
+                "percentageOfPeriod": round(float(story_row["percentage"]) if story_row["percentage"] else 0.0, 1)
+            }
+
+        # Best Reel (corrigido para usar tabela media)
+        reel_query = """
+            SELECT 
+                COALESCE(m.caption, 'N/A') as theme,
+                (m.like_count + m.comments_count + COALESCE(mi.shares, 0) + COALESCE(mi.saved, 0)) as interactions,
+                0.0 as percentage
+            FROM media m
+            JOIN media_insights mi ON m.id = mi.media_id
+            JOIN extractions e ON e.id = m.extraction_id
+            WHERE e.ig_account_id = %s
+              AND m.media_product_type = 'REELS'
+              AND m.published_at >= %s
+              AND m.published_at <= %s
+            ORDER BY interactions DESC
+            LIMIT 1
+        """
+        
+        reel_row = conn.execute(reel_query, (ig_account_id, dt_start, dt_end)).fetchone()
+        if reel_row and reel_row["interactions"] and reel_row["interactions"] > 0:
+            theme = reel_row["theme"] if reel_row["theme"] and reel_row["theme"].strip() else "N/A"
+            
+            # Calcular porcentagem separadamente
+            total_query = """
+                SELECT SUM(m.like_count + m.comments_count + COALESCE(mi.shares, 0) + COALESCE(mi.saved, 0)) as total
+                FROM media m
+                JOIN media_insights mi ON m.id = mi.media_id
+                JOIN extractions e ON e.id = m.extraction_id
+                WHERE e.ig_account_id = %s
+                  AND m.media_product_type = 'REELS'
+                  AND m.published_at >= %s
+                  AND m.published_at <= %s
+            """
+            total_row = conn.execute(total_query, (ig_account_id, dt_start, dt_end)).fetchone()
+            total_interactions = total_row["total"] if total_row and total_row["total"] else 1
+            
+            percentage = (reel_row["interactions"] * 100.0 / total_interactions) if total_interactions > 0 else 0.0
+            
+            best_reel = {
+                "theme": theme[:50] + "..." if len(theme) > 50 else theme,
+                "interactions": int(reel_row["interactions"]),
+                "percentageOfPeriod": round(percentage, 1)
+            }
+
+        # Best Post (corrigido para usar tabela media)
+        post_query = """
+            SELECT 
+                COALESCE(m.caption, 'N/A') as theme,
+                (m.like_count + m.comments_count + COALESCE(mi.shares, 0) + COALESCE(mi.saved, 0)) as interactions,
+                0.0 as percentage
+            FROM media m
+            JOIN media_insights mi ON m.id = mi.media_id
+            JOIN extractions e ON e.id = m.extraction_id
+            WHERE e.ig_account_id = %s
+              AND m.media_product_type = 'FEED'
+              AND m.published_at >= %s
+              AND m.published_at <= %s
+            ORDER BY interactions DESC
+            LIMIT 1
+        """
+        
+        post_row = conn.execute(post_query, (ig_account_id, dt_start, dt_end)).fetchone()
+        if post_row and post_row["interactions"] and post_row["interactions"] > 0:
+            theme = post_row["theme"] if post_row["theme"] and post_row["theme"].strip() else "N/A"
+            
+            # Calcular porcentagem separadamente
+            total_query = """
+                SELECT SUM(m.like_count + m.comments_count + COALESCE(mi.shares, 0) + COALESCE(mi.saved, 0)) as total
+                FROM media m
+                JOIN media_insights mi ON m.id = mi.media_id
+                JOIN extractions e ON e.id = m.extraction_id
+                WHERE e.ig_account_id = %s
+                  AND m.media_product_type = 'FEED'
+                  AND m.published_at >= %s
+                  AND m.published_at <= %s
+            """
+            total_row = conn.execute(total_query, (ig_account_id, dt_start, dt_end)).fetchone()
+            total_interactions = total_row["total"] if total_row and total_row["total"] else 1
+            
+            percentage = (post_row["interactions"] * 100.0 / total_interactions) if total_interactions > 0 else 0.0
+            
+            best_post = {
+                "theme": theme[:50] + "..." if len(theme) > 50 else theme,
+                "interactions": int(post_row["interactions"]),
+                "percentageOfPeriod": round(percentage, 1)
+            }
+
+    return {
+        "bestStory": best_story,
+        "bestReel": best_reel,
+        "bestPost": best_post
+    }

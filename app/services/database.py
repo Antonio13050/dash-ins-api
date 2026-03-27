@@ -121,6 +121,8 @@ def get_reach_insights(
     reach_change = 0.0
     if prev_reach > 0:
         reach_change = round(((total_reach - prev_reach) / prev_reach) * 100, 1)
+    elif total_reach > 0:
+        reach_change = 100.0
 
     return {
         "totalReach": total_reach,
@@ -194,6 +196,8 @@ def get_engagement_insights(
     interactions_change = 0.0
     if prev_total > 0:
         interactions_change = round(((curr_total - prev_total) / prev_total) * 100, 1)
+    elif curr_total > 0:
+        interactions_change = 100.0
 
     engagement_rate = 0.0
     if total_followers > 0:
@@ -273,6 +277,8 @@ def get_stories_insights(
     views_change = 0.0
     if prev_views > 0:
         views_change = round(((total_views - prev_views) / prev_views) * 100, 1)
+    elif total_views > 0:
+        views_change = 100.0
 
     avg_views = 0.0
     if total_stories > 0:
@@ -354,6 +360,8 @@ def get_reels_insights(
     plays_change = 0.0
     if prev_plays > 0:
         plays_change = round(((total_plays - prev_plays) / prev_plays) * 100, 1)
+    elif total_plays > 0:
+        plays_change = 100.0
 
     # avg_watch_time in seconds
     avg_watch_time = round(avg_watch_time_ms / 1000, 1) if avg_watch_time_ms > 0 else 0.0
@@ -434,6 +442,8 @@ def get_posts_insights(
     impressions_change = 0.0
     if prev_impressions > 0:
         impressions_change = round(((total_impressions - prev_impressions) / prev_impressions) * 100, 1)
+    elif total_impressions > 0:
+        impressions_change = 100.0
 
     return {
         "totalImpressions": total_impressions,

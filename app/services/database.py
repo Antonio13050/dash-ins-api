@@ -493,6 +493,7 @@ def get_best_content_insights(
         story_query = """
             SELECT 
                 COALESCE(s.caption, 'N/A') as theme,
+                s.thumbnail_url,
                 SUM(si.replies + si.shares + COALESCE(si.taps_link, 0)) as interactions,
                 (SUM(si.replies + si.shares + COALESCE(si.taps_link, 0)) * 100.0 / 
                  (SELECT SUM(si2.replies + si2.shares + COALESCE(si2.taps_link, 0)) 
@@ -508,7 +509,7 @@ def get_best_content_insights(
             WHERE e.ig_account_id = %s
               AND s.published_at >= %s
               AND s.published_at <= %s
-            GROUP BY s.id, s.caption
+            GROUP BY s.id, s.caption, s.thumbnail_url
             ORDER BY interactions DESC
             LIMIT 1
         """
@@ -520,13 +521,16 @@ def get_best_content_insights(
             best_story = {
                 "theme": theme[:50] + "..." if len(theme) > 50 else theme,
                 "interactions": int(story_row["interactions"]),
-                "percentageOfPeriod": round(float(story_row["percentage"]) if story_row["percentage"] else 0.0, 1)
+                "percentageOfPeriod": round(float(story_row["percentage"]) if story_row["percentage"] else 0.0, 1),
+                "thumbnail_url": story_row["thumbnail_url"] or ""
             }
 
         # Best Reel (corrigido para usar tabela media)
         reel_query = """
             SELECT 
                 COALESCE(m.caption, 'N/A') as theme,
+                m.thumbnail_url,
+                m.media_url,
                 (m.like_count + m.comments_count + COALESCE(mi.shares, 0) + COALESCE(mi.saved, 0)) as interactions,
                 0.0 as percentage
             FROM media m
@@ -563,13 +567,17 @@ def get_best_content_insights(
             best_reel = {
                 "theme": theme[:50] + "..." if len(theme) > 50 else theme,
                 "interactions": int(reel_row["interactions"]),
-                "percentageOfPeriod": round(percentage, 1)
+                "percentageOfPeriod": round(percentage, 1),
+                "thumbnail_url": reel_row["thumbnail_url"] or "",
+                "media_url": reel_row["media_url"] or ""
             }
 
         # Best Post (corrigido para usar tabela media)
         post_query = """
             SELECT 
                 COALESCE(m.caption, 'N/A') as theme,
+                m.thumbnail_url,
+                m.media_url,
                 (m.like_count + m.comments_count + COALESCE(mi.shares, 0) + COALESCE(mi.saved, 0)) as interactions,
                 0.0 as percentage
             FROM media m
@@ -606,7 +614,9 @@ def get_best_content_insights(
             best_post = {
                 "theme": theme[:50] + "..." if len(theme) > 50 else theme,
                 "interactions": int(post_row["interactions"]),
-                "percentageOfPeriod": round(percentage, 1)
+                "percentageOfPeriod": round(percentage, 1),
+                "thumbnail_url": post_row["thumbnail_url"] or "",
+                "media_url": post_row["media_url"] or ""
             }
 
     return {

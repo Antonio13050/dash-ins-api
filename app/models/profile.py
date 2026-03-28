@@ -77,6 +77,8 @@ class BestContentItem(BaseModel):
     theme: str = "N/A"
     interactions: int = 0
     percentageOfPeriod: float = 0.0
+    thumbnail_url: str = ""
+    media_url: str = ""
 
 
 class BestContentResponse(BaseModel):
